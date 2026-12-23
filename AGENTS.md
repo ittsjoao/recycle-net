@@ -41,12 +41,27 @@ conversa com o minifilter `netrbin.sys` pela porta `\CaptureFileMonitorPort`.
 - Driver casa mascaras com `\E:\dir\arq` (barra na frente, MAIUSCULAS): use `config::driver_masks`.
   Nao ve apagar local no Server 2019+ (classe 64); contrato da copia em `docs/notes/port-protocol-confirmation.md`.
 
+<!-- hooks:start — gerenciado por ~/.claude/scripts; edite la, nao aqui -->
 ## Tarefa, branch e commit
 
-- Branch: `feat|fix|chore|docs/<assunto-em-kebab-case>`; nao commitar em main/master (publicada)
-- Commit: `tipo(escopo): assunto`, so assunto, sem corpo
+- Branch: `feat|fix|chore|docs/<assunto-em-kebab-case>`
+- Nao commitar direto em: main, master — main e a branch publicada
+- Commit: `tipo(escopo): assunto`, so assunto, sem corpo, sem Co-Authored-By
 
-## Wiki
+## Pull request
 
-Conhecimento deste repo vive em `C:\Users\joao.silva\Documents\wiki\pessoal-wiki`, dominio `projects`.
-Consulte pelo `llms.txt` antes de perguntar; escreva la o que a sessao apurou, seguindo o AGENTS.md da wiki.
+- Fluxo: `git push -u origin <branch>`, `gh pr create` e `gh pr merge --squash --delete-branch`, que apaga a branch no GitHub e a local e volta para a main atualizada.
+
+## Documentacao viva
+
+- Schema, env, rota/contrato ou deploy que muda atualiza a doc do repo no mesmo trabalho (`.env.example`, doc da API, doc de deploy).
+- Regra de negocio, armadilha ou comando que nao se deduz do codigo: este arquivo (fora do bloco) e a wiki, sem perguntar ao usuario o que registrar.
+- Wiki `~/Documents/wiki/pessoal-wiki`, dominio `projects`: consulte o `llms.txt` antes de perguntar; escreva seguindo o AGENTS.md dela, com entrada no `log.md`. O Stop cobra commit e push.
+
+## Qualidade
+
+- Antes de fechar: `/code-review` e `/simplify` no diff; `/security-review` quando tocar auth, segredo, permissao ou exposicao.
+- Antes de fechar, sempre: skill `security-audit` (Cloudflare) em modo diff review da branch contra a principal; achado confirmado se corrige antes do merge. Auditoria completa do repo so com pedido do Joao.
+- UI, texto, acessibilidade, layout mobile ou comentarios: skills `antislop*` (modo `during`, com o Delivery Gate antes de entregar).
+- Tela nova ou mudada: antes de spec, plano ou codigo, mostre ao Joao o esboco visual de cada tela no navegador, seguindo o `DESIGN.md` do repo (formato do github.com/VoltAgent/awesome-design-md; sem um, escolha um de la com o Joao), e so siga com o ok dele. Esboco em texto nao conta.
+<!-- hooks:end -->

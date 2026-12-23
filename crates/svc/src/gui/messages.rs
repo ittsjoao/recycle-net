@@ -1,4 +1,5 @@
 //! Plain pt-BR text for the errors the window shows (toasts).
+use std::path::Path;
 use crate::config::ConfigError;
 use crate::restore::RestoreError;
 use crate::retention::RetentionError;
@@ -121,7 +122,7 @@ pub fn restore(e: &RestoreError, path: &str) -> String {
         RestoreError::AlreadyRestored => format!("{path} já tinha sido restaurado."),
         RestoreError::NotFound => format!("{path} não está mais na lixeira."),
         RestoreError::Io(e) => format!("{path}: {}.", io(e)),
-        RestoreError::Db(_) => format!("{path}: não foi possível atualizar o índice."),
+        RestoreError::Db(e) => format!("{path}: não foi possível atualizar o índice.{}", db(e)),
         RestoreError::BadOriginalPath(_) => format!("{path}: o caminho original é inválido."),
     }
 }
@@ -129,8 +130,33 @@ pub fn restore(e: &RestoreError, path: &str) -> String {
 pub fn purge(e: &RetentionError, path: &str) -> String {
     match e {
         RetentionError::Io(e) => format!("{path}: não foi possível excluir a cópia ({}).", io(e)),
-        RetentionError::Db(_) => format!("{path}: não foi possível atualizar o índice."),
+        RetentionError::Db(e) => format!("{path}: não foi possível atualizar o índice.{}", db(e)),
     }
+}
+
+/// Cause of an index (SQLite) failure plus the raw error: the file itself is
+/// usually fine, so the toast has to say what the server hit.
+fn db(e: &rusqlite::Error) -> String {
+    use rusqlite::ErrorCode::*;
+    let cause = match e.sqlite_error_code() {
+        Some(DatabaseBusy | DatabaseLocked) => format!(
+            " Ele ficou ocupado por outro processo (normalmente o serviço) por mais de {} segundos.",
+            crate::index::BUSY_TIMEOUT.as_secs()
+        ),
+        Some(ReadOnly | PermissionDenied) => " Sem permissão de acesso ao arquivo ou à pasta dele.".into(),
+        Some(CannotOpen) => " Confira se a pasta existe e se há permissão de acesso a ela.".into(),
+        Some(DatabaseCorrupt | NotADatabase) => " O arquivo está danificado ou não é um índice do recycle-net.".into(),
+        _ => String::new(),
+    };
+    format!("{cause}\nDetalhe técnico: {e}")
+}
+
+pub fn index_open(path: &Path, e: &rusqlite::Error) -> String {
+    format!("Não foi possível abrir o índice em {}; confira o caminho em Configurações.{}", path.display(), db(e))
+}
+
+pub fn index_read(e: &rusqlite::Error) -> String {
+    format!("Não foi possível ler o índice; tente Atualizar.{}", db(e))
 }
 
 #[cfg(test)]
@@ -246,5 +272,33 @@ mod tests {
         assert_eq!(restore(&RestoreError::AlreadyRestored, "x"), "x já tinha sido restaurado.");
         let io = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
         assert_eq!(restore(&RestoreError::Io(io), "x"), "x: sem permissão de acesso.");
+    }
+
+    fn sqlite(code: i32, msg: &str) -> rusqlite::Error {
+        rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(code), Some(msg.into()))
+    }
+
+    #[test]
+    fn index_errors_keep_the_sqlite_detail() {
+        assert_eq!(
+            index_read(&sqlite(rusqlite::ffi::SQLITE_BUSY, "database is locked")),
+            "Não foi possível ler o índice; tente Atualizar. Ele ficou ocupado por outro processo \
+             (normalmente o serviço) por mais de 10 segundos.\nDetalhe técnico: database is locked"
+        );
+        assert_eq!(
+            index_open(Path::new(r"C:\x\index.db"), &sqlite(rusqlite::ffi::SQLITE_CANTOPEN, "unable to open database file")),
+            "Não foi possível abrir o índice em C:\\x\\index.db; confira o caminho em Configurações. \
+             Confira se a pasta existe e se há permissão de acesso a ela.\nDetalhe técnico: unable to open database file"
+        );
+        assert_eq!(
+            index_read(&sqlite(rusqlite::ffi::SQLITE_CORRUPT, "database disk image is malformed")),
+            "Não foi possível ler o índice; tente Atualizar. O arquivo está danificado ou não é um índice \
+             do recycle-net.\nDetalhe técnico: database disk image is malformed"
+        );
+        let e = rusqlite::Error::InvalidColumnType(1, "original_path".into(), rusqlite::types::Type::Blob);
+        assert_eq!(
+            restore(&RestoreError::Db(e), "x"),
+            "x: não foi possível atualizar o índice.\nDetalhe técnico: Invalid column type Blob at index: 1, name: original_path"
+        );
     }
 }

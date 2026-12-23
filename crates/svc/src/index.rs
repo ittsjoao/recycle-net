@@ -31,6 +31,9 @@ pub struct Version {
     pub user_name: Option<String>,
     pub copies: i64,
 }
+/// How long a call waits for the other process (service or GUI) to finish writing.
+pub const BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// Thread-safe: the single SQLite connection is guarded by a Mutex.
 pub struct Index { conn: Mutex<Connection> }
 
@@ -56,7 +59,7 @@ impl Index {
     pub fn open(path: &Path) -> rusqlite::Result<Index> {
         let conn = Connection::open(path)?;
         // The service and the GUI open the same db; wait out the other's writes.
-        conn.busy_timeout(std::time::Duration::from_secs(10))?;
+        conn.busy_timeout(BUSY_TIMEOUT)?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.execute_batch(SCHEMA)?;
         Ok(Index { conn: Mutex::new(conn) })
