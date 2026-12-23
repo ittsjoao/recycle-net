@@ -179,9 +179,7 @@ fn open_index(db: &Path) -> Result<Arc<Index>, String> {
     if let Some(parent) = db.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
-    Index::open(db).map(Arc::new).map_err(|_| {
-        format!("Não foi possível abrir o índice em {}; confira o caminho em Configurações.", db.display())
-    })
+    Index::open(db).map(Arc::new).map_err(|e| messages::index_open(db, &e))
 }
 
 /// `done` like "arquivo(s) restaurado(s)"; each error is already a sentence.
@@ -311,7 +309,7 @@ impl App {
         if let Some(idx) = &self.idx {
             match idx.all_versions() {
                 Ok(v) => self.rows = v,
-                Err(_) => self.notify("Não foi possível ler o índice; tente Atualizar.", Kind::Error),
+                Err(e) => self.notify(messages::index_read(&e), Kind::Error),
             }
         }
         let roots: Vec<String> = self.folders.iter().map(|f| f.path.display().to_string()).collect();
